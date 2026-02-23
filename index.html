@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Star Miner - 星际矿工</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            background: #000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        #game-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+
+        /* 游戏 UI */
+        #ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        /* 顶部状态栏 */
+        #status-bar {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .status-item {
+            background: rgba(0, 20, 40, 0.8);
+            border: 1px solid rgba(0, 200, 255, 0.3);
+            border-radius: 8px;
+            padding: 10px 20px;
+            color: #0cf;
+            font-size: 14px;
+            pointer-events: auto;
+            backdrop-filter: blur(10px);
+        }
+
+        .status-item .label {
+            color: rgba(0, 200, 255, 0.6);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .status-item .value {
+            font-size: 18px;
+            font-weight: bold;
+            color: #fff;
+        }
+
+        /* 准星 */
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 40px;
+            height: 40px;
+            pointer-events: none;
+        }
+
+        #crosshair::before,
+        #crosshair::after {
+            content: '';
+            position: absolute;
+            background: rgba(0, 200, 255, 0.8);
+        }
+
+        #crosshair::before {
+            width: 2px;
+            height: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        #crosshair::after {
+            width: 100%;
+            height: 2px;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+
+        /* 提示信息 */
+        #hint {
+            position: absolute;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 20, 40, 0.8);
+            border: 1px solid rgba(0, 200, 255, 0.3);
+            border-radius: 8px;
+            padding: 12px 24px;
+            color: #0cf;
+            font-size: 14px;
+            backdrop-filter: blur(10px);
+            transition: opacity 0.3s;
+        }
+
+        /* 控制说明 */
+        #controls-help {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 20, 40, 0.7);
+            border: 1px solid rgba(0, 200, 255, 0.2);
+            border-radius: 8px;
+            padding: 15px;
+            color: rgba(0, 200, 255, 0.7);
+            font-size: 12px;
+            line-height: 1.8;
+            backdrop-filter: blur(10px);
+        }
+
+        .key {
+            display: inline-block;
+            background: rgba(0, 200, 255, 0.2);
+            border: 1px solid rgba(0, 200, 255, 0.4);
+            border-radius: 4px;
+            padding: 2px 8px;
+            margin-right: 5px;
+            font-weight: bold;
+            color: #0cf;
+        }
+
+        /* 加载界面 */
+        #loading {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(ellipse at center, #0a0a1a 0%, #000 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            transition: opacity 0.5s;
+        }
+
+        #loading.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #loading h1 {
+            font-size: 48px;
+            color: #0cf;
+            text-shadow: 0 0 20px rgba(0, 200, 255, 0.5);
+            margin-bottom: 30px;
+            letter-spacing: 5px;
+        }
+
+        #loading .subtitle {
+            color: rgba(0, 200, 255, 0.6);
+            font-size: 14px;
+            letter-spacing: 3px;
+            margin-bottom: 50px;
+        }
+
+        .loader {
+            width: 60px;
+            height: 60px;
+            border: 3px solid rgba(0, 200, 255, 0.2);
+            border-top-color: #0cf;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* 速度条 */
+        #speed-bar {
+            position: absolute;
+            right: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 20px;
+            height: 200px;
+            background: rgba(0, 20, 40, 0.8);
+            border: 1px solid rgba(0, 200, 255, 0.3);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        #speed-fill {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            background: linear-gradient(to top, #0cf, #0f0);
+            transition: height 0.1s;
+        }
+
+        /* 生命值 */
+        #health-bar {
+            position: absolute;
+            bottom: 20px;
+            right: 60px;
+            width: 200px;
+            height: 20px;
+            background: rgba(0, 20, 40, 0.8);
+            border: 1px solid rgba(0, 200, 255, 0.3);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        #health-fill {
+            height: 100%;
+            background: linear-gradient(to right, #f00, #0f0);
+            transition: width 0.3s;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container"></div>
+
+    <!-- UI 层 -->
+    <div id="ui-overlay">
+        <!-- 状态栏 -->
+        <div id="status-bar">
+            <div class="status-item">
+                <div class="label"> Credits </div>
+                <div class="value" id="credits"> 0 </div>
+            </div>
+            <div class="status-item">
+                <div class="label"> Cargo </div>
+                <div class="value"> <span id="cargo">0</span> / <span id="cargo-max">100</span> </div>
+            </div>
+            <div class="status-item">
+                <div class="label"> Current System </div>
+                <div class="value" id="system"> Solar System </div>
+            </div>
+        </div>
+
+        <!-- 准星 -->
+        <div id="crosshair"></div>
+
+        <!-- 提示 -->
+        <div id="hint">按 WASD 移动，鼠标瞄准，左键射击</div>
+
+        <!-- 控制说明 -->
+        <div id="controls-help">
+            <div><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> 移动</div>
+            <div><span class="key">鼠标</span> 瞄准</div>
+            <div><span class="key">左键</span> 采矿激光</div>
+            <div><span class="key">空格</span> 刹车</div>
+            <div><span class="key">ESC</span> 暂停</div>
+        </div>
+
+        <!-- 速度条 -->
+        <div id="speed-bar">
+            <div id="speed-fill" style="height: 0%"></div>
+        </div>
+
+        <!-- 生命值 -->
+        <div id="health-bar">
+            <div id="health-fill" style="width: 100%"></div>
+        </div>
+    </div>
+
+    <!-- 加载界面 -->
+    <div id="loading">
+        <h1>STAR MINER</h1>
+        <div class="subtitle">星际矿工</div>
+        <div class="loader"></div>
+    </div>
+
+    <!-- Three.js -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+    <script>
+        // ============================================
+        // Star Miner - 星际矿工
+        // 3D 太空采矿模拟游戏
+        // ============================================
+
+        // 游戏配置
+        const CONFIG = {
+            // 飞船
+            ship: {
+                acceleration: 50,
+                maxSpeed: 100,
+                rotationSpeed: 2,
+                friction: 0.98
+            },
+            // 激光
+            laser: {
+                speed: 500,
+                range: 500,
+                damage: 10,
+                cooldown: 0.2
+            },
+            // 矿石
+            ore: {
+                spawnRadius: 200,
+                spawnCount: 50,
+                sizes: {
+                    iron: { size: 3, health: 30, value: 10 },
+                    copper: { size: 3.5, health: 40, value: 15 },
+                    silver: { size: 4, health: 50, value: 50 },
+                    gold: { size: 4.5, health: 60, value: 80 },
+                    platinum: { size: 5, health: 80, value: 200 },
+                    dark: { size: 6, health: 100, value: 500 }
+                }
+            },
+            // 世界
+            world: {
+                starCount: 2000,
+                asteroidBeltRadius: 300
+            }
+        };
+
+        // 游戏状态
+        const gameState = {
+            credits: 0,
+            cargo: 0,
+            cargoMax: 100,
+            health: 100,
+            currentSystem: 'Solar System',
+            paused: false,
+            asteroids: [],
+            lasers: [],
+            lastShot: 0
+        };
+
+        // 键盘状态
+        const keys = {
+            w: false, a: false, s: false, d: false,
+            space: false
+        };
+
+        // 鼠标位置
+        let mouseX = 0, mouseY = 0;
+
+        // Three.js 变量
+        let scene, camera, renderer;
+        let ship, shipVelocity, shipRotation;
+        let starField;
+        let raycaster, mouse;
+
+        // 初始化游戏
+        function init() {
+            // 创建场景
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x000011, 0.001);
+
+            // 创建相机
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
+            camera.position.set(0, 10, 30);
+
+            // 创建渲染器
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.setClearColor(0x000011);
+            document.getElementById('game-container').appendChild(renderer.domElement);
+
+            // 创建星空背景
+            createStarField();
+
+            // 创建飞船
+            createShip();
+
+            // 创建小行星带
+            createAsteroidBelt();
+
+            // 添加光源
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.5);
+            scene.add(ambientLight);
+
+            const sunLight = new THREE.PointLight(0xffffee, 1, 1000);
+            sunLight.position.set(0, 50, 0);
+            scene.add(sunLight);
+
+            // 初始化射线检测
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+
+            // 添加事件监听
+            setupEventListeners();
+
+            // 隐藏加载界面
+            setTimeout(() => {
+                document.getElementById('loading').classList.add('hidden');
+            }, 1500);
+
+            // 开始游戏循环
+            animate();
+        }
+
+        // 创建星空背景
+        function createStarField() {
+            const geometry = new THREE.BufferGeometry();
+            const vertices = [];
+            const colors = [];
+
+            for (let i = 0; i < CONFIG.world.starCount; i++) {
+                const x = (Math.random() - 0.5) * 2000;
+                const y = (Math.random() - 0.5) * 2000;
+                const z = (Math.random() - 0.5) * 2000;
+                vertices.push(x, y, z);
+
+                // 随机星星颜色
+                const color = new THREE.Color();
+                color.setHSL(Math.random() * 0.2 + 0.5, 0.5, Math.random() * 0.5 + 0.5);
+                colors.push(color.r, color.g, color.b);
+            }
+
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+            const material = new THREE.PointsMaterial({
+                size: 2,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.8
+            });
+
+            starField = new THREE.Points(geometry, material);
+            scene.add(starField);
+        }
+
+        // 创建飞船
+        function createShip() {
+            // 飞船组
+            ship = new THREE.Group();
+
+            // 飞船主体 - 低多边形设计
+            const bodyGeometry = new THREE.ConeGeometry(2, 8, 6);
+            const bodyMaterial = new THREE.MeshPhongMaterial({
+                color: 0x3366ff,
+                flatShading: true,
+                shininess: 100
+            });
+            const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+            body.rotation.x = Math.PI / 2;
+            ship.add(body);
+
+            // 引擎发光
+            const engineGeometry = new THREE.CylinderGeometry(0.5, 1, 2, 8);
+            const engineMaterial = new THREE.MeshPhongMaterial({
+                color: 0x00ffff,
+                emissive: 0x00ffff,
+                emissiveIntensity: 0.5
+            });
+
+            const engine1 = new THREE.Mesh(engineGeometry, engineMaterial);
+            engine1.position.set(1, 0, 3);
+            engine1.rotation.x = Math.PI / 2;
+            ship.add(engine1);
+
+            const engine2 = new THREE.Mesh(engineGeometry, engineMaterial);
+            engine2.position.set(-1, 0, 3);
+            engine2.rotation.x = Math.PI / 2;
+            ship.add(engine2);
+
+            // 驾驶舱
+            const cockpitGeometry = new THREE.SphereGeometry(1, 8, 8);
+            const cockpitMaterial = new THREE.MeshPhongMaterial({
+                color: 0x88ccff,
+                transparent: true,
+                opacity: 0.7,
+                shininess: 150
+            });
+            const cockpit = new THREE.Mesh(cockpitGeometry, cockpitMaterial);
+            cockpit.position.set(0, 0.5, -1);
+            ship.add(cockpit);
+
+            // 初始化飞船物理
+            shipVelocity = new THREE.Vector3();
+            shipRotation = new THREE.Euler();
+
+            scene.add(ship);
+        }
+
+        // 创建小行星带
+        function createAsteroidBelt() {
+            const oreTypes = Object.keys(CONFIG.ore.sizes);
+
+            for (let i = 0; i < CONFIG.ore.spawnCount; i++) {
+                const type = oreTypes[Math.floor(Math.random() * 3)]; // 前3种常见矿石
+                createAsteroid(type);
+            }
+        }
+
+        // 创建单个小行星
+        function createAsteroid(type) {
+            const oreConfig = CONFIG.ore.sizes[type];
+
+            // 创建不规则形状的小行星
+            const geometry = new THREE.IcosahedronGeometry(oreConfig.size, 0);
+
+            // 随机变形
+            const positions = geometry.attributes.position;
+            for (let i = 0; i < positions.count; i++) {
+                const x = positions.getX(i);
+                const y = positions.getY(i);
+                const z = positions.getZ(i);
+                const noise = 0.7 + Math.random() * 0.6;
+                positions.setXYZ(i, x * noise, y * noise, z * noise);
+            }
+            geometry.computeVertexNormals();
+
+            // 矿石颜色
+            const colors = {
+                iron: 0x8b4513,
+                copper: 0xb87333,
+                silver: 0xc0c0c0,
+                gold: 0xffd700,
+                platinum: 0xe5e4e2,
+                dark: 0x4a0080
+            };
+
+            const material = new THREE.MeshPhongMaterial({
+                color: colors[type] || 0x888888,
+                flatShading: true,
+                shininess: 30
+            });
+
+            const asteroid = new THREE.Mesh(geometry, material);
+
+            // 随机位置
+            const angle = Math.random() * Math.PI * 2;
+            const radius = 50 + Math.random() * CONFIG.ore.spawnRadius;
+            const height = (Math.random() - 0.5) * 50;
+
+            asteroid.position.set(
+                Math.cos(angle) * radius,
+                height,
+                Math.sin(angle) * radius
+            );
+
+            // 随机旋转
+            asteroid.rotation.set(
+                Math.random() * Math.PI,
+                Math.random() * Math.PI,
+                Math.random() * Math.PI
+            );
+
+            // 小行星数据
+            asteroid.userData = {
+                type: type,
+                health: oreConfig.health,
+                maxHealth: oreConfig.health,
+                value: oreConfig.value,
+                size: oreConfig.size,
+                rotationSpeed: {
+                    x: (Math.random() - 0.5) * 0.01,
+                    y: (Math.random() - 0.5) * 0.01,
+                    z: (Math.random() - 0.5) * 0.01
+                }
+            };
+
+            scene.add(asteroid);
+            gameState.asteroids.push(asteroid);
+        }
+
+        // 发射激光
+        function shootLaser() {
+            const now = Date.now() / 1000;
+            if (now - gameState.lastShot < CONFIG.laser.cooldown) return;
+            gameState.lastShot = now;
+
+            // 创建激光
+            const laserGeometry = new THREE.CylinderGeometry(0.1, 0.1, CONFIG.laser.range, 8);
+            const laserMaterial = new THREE.MeshBasicMaterial({
+                color: 0x00ffff,
+                transparent: true,
+                opacity: 0.8
+            });
+            const laser = new THREE.Mesh(laserGeometry, laserMaterial);
+
+            // 从飞船位置发射
+            laser.position.copy(ship.position);
+            laser.position.y += 0.5;
+
+            // 设置激光方向
+            const direction = new THREE.Vector3(0, 0, -1);
+            direction.applyQuaternion(ship.quaternion);
+            laser.quaternion.copy(ship.quaternion);
+            // 旋转90度使激光朝向正确
+            laser.rotateX(Math.PI / 2);
+
+            // 激光数据
+            laser.userData = {
+                direction: direction,
+                distance: 0,
+                lifetime: CONFIG.laser.range / CONFIG.laser.speed
+            };
+
+            scene.add(laser);
+            gameState.lasers.push(laser);
+
+            // 播放音效（可选）
+            playLaserSound();
+        }
+
+        // 激光音效
+        function playLaserSound() {
+            // 这里可以添加音效
+        }
+
+        // 更新激光
+        function updateLasers(delta) {
+            for (let i = gameState.lasers.length - 1; i >= 0; i--) {
+                const laser = gameState.lasers[i];
+
+                // 移动激光
+                const movement = laser.userData.direction.clone().multiplyScalar(CONFIG.laser.speed * delta);
+                laser.position.add(movement);
+                laser.userData.distance += movement.length();
+                laser.userData.lifetime -= delta;
+
+                // 检测碰撞
+                raycaster.set(laser.position, laser.userData.direction);
+                const intersects = raycaster.intersectObjects(gameState.asteroids);
+
+                if (intersects.length > 0 && intersects[0].distance < 10) {
+                    // 击中矿石
+                    const asteroid = intersects[0].object;
+                    damageAsteroid(asteroid);
+                    removeLaser(i);
+                    continue;
+                }
+
+                // 超出距离或时间
+                if (laser.userData.lifetime <= 0 || laser.userData.distance > CONFIG.laser.range) {
+                    removeLaser(i);
+                }
+            }
+        }
+
+        // 移除激光
+        function removeLaser(index) {
+            scene.remove(gameState.lasers[index]);
+            gameState.lasers.splice(index, 1);
+        }
+
+        // 伤害矿石
+        function damageAsteroid(asteroid) {
+            asteroid.userData.health -= CONFIG.laser.damage;
+
+            // 闪烁效果
+            asteroid.material.emissive = new THREE.Color(0xff0000);
+            setTimeout(() => {
+                if (asteroid.material) {
+                    asteroid.material.emissive = new THREE.Color(0x000000);
+                }
+            }, 100);
+
+            // 矿石被摧毁
+            if (asteroid.userData.health <= 0) {
+                collectOre(asteroid);
+            }
+        }
+
+        // 采集矿石
+        function collectOre(asteroid) {
+            // 检查货舱空间
+            if (gameState.cargo >= gameState.cargoMax) {
+                showHint('货舱已满！请前往空间站出售');
+                return;
+            }
+
+            const oreType = asteroid.userData.type;
+            const value = asteroid.userData.value;
+
+            // 增加货物
+            gameState.cargo++;
+            gameState.credits += value;
+
+            // 更新UI
+            updateUI();
+
+            // 粒子效果
+            createCollectParticles(asteroid.position.clone());
+
+            // 移除小行星
+            const index = gameState.asteroids.indexOf(asteroid);
+            if (index > -1) {
+                gameState.asteroids.splice(index, 1);
+            }
+            scene.remove(asteroid);
+
+            // 生成新的小行星
+            setTimeout(() => {
+                const newTypes = Object.keys(CONFIG.ore.sizes);
+                createAsteroid(newTypes[Math.floor(Math.random() * newTypes.length)]);
+            }, 2000);
+
+            showHint(`+1 ${oreType} 矿石，价值 $${value}`);
+        }
+
+        // 创建收集粒子
+        function createCollectParticles(position) {
+            const particleCount = 20;
+            const geometry = new THREE.BufferGeometry();
+            const positions = new Float32Array(particleCount * 3);
+            const velocities = [];
+
+            for (let i = 0; i < particleCount; i++) {
+                positions[i * 3] = position.x;
+                positions[i * 3 + 1] = position.y;
+                positions[i * 3 + 2] = position.z;
+
+                velocities.push(new THREE.Vector3(
+                    (Math.random() - 0.5) * 10,
+                    (Math.random() - 0.5) * 10,
+                    (Math.random() - 0.5) * 10
+                ));
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+            const material = new THREE.PointsMaterial({
+                color: 0x00ffff,
+                size: 0.5,
+                transparent: true,
+                opacity: 1
+            });
+
+            const particles = new THREE.Points(geometry, material);
+            particles.userData = { velocities, lifetime: 1 };
+            scene.add(particles);
+
+            // 粒子动画
+            function animateParticles() {
+                if (particles.userData.lifetime <= 0) {
+                    scene.remove(particles);
+                    return;
+                }
+
+                const positions = particles.geometry.attributes.position.array;
+                for (let i = 0; i < particleCount; i++) {
+                    positions[i * 3] += velocities[i].x * 0.1;
+                    positions[i * 3 + 1] += velocities[i].y * 0.1;
+                    positions[i * 3 + 2] += velocities[i].z * 0.1;
+                }
+                particles.geometry.attributes.position.needsUpdate = true;
+                particles.userData.lifetime -= 0.02;
+                particles.material.opacity = particles.userData.lifetime;
+
+                requestAnimationFrame(animateParticles);
+            }
+            animateParticles();
+        }
+
+        // 更新飞船
+        function updateShip(delta) {
+            // 旋转（基于鼠标位置）
+            ship.rotation.y = -mouseX * CONFIG.ship.rotationSpeed;
+            ship.rotation.x = mouseY * CONFIG.ship.rotationSpeed * 0.5;
+
+            // 移动
+            const acceleration = new THREE.Vector3();
+
+            if (keys.w) acceleration.z -= CONFIG.ship.acceleration;
+            if (keys.s) acceleration.z += CONFIG.ship.acceleration;
+            if (keys.a) acceleration.x -= CONFIG.ship.acceleration;
+            if (keys.d) acceleration.x += CONFIG.ship.acceleration;
+
+            // 应用加速度
+            if (acceleration.length() > 0) {
+                acceleration.applyQuaternion(ship.quaternion);
+                shipVelocity.add(acceleration.multiplyScalar(delta));
+            }
+
+            // 摩擦力/刹车
+            if (keys.space) {
+                shipVelocity.multiplyScalar(0.95);
+            } else {
+                shipVelocity.multiplyScalar(CONFIG.ship.friction);
+            }
+
+            // 限制最大速度
+            if (shipVelocity.length() > CONFIG.ship.maxSpeed) {
+                shipVelocity.normalize().multiplyScalar(CONFIG.ship.maxSpeed);
+            }
+
+            // 应用速度
+            ship.position.add(shipVelocity.clone().multiplyScalar(delta));
+
+            // 边界限制
+            const boundary = 500;
+            ship.position.x = Math.max(-boundary, Math.min(boundary, ship.position.x));
+            ship.position.y = Math.max(-boundary, Math.min(boundary, ship.position.y));
+            ship.position.z = Math.max(-boundary, Math.min(boundary, ship.position.z));
+
+            // 更新相机（跟随飞船）
+            const cameraOffset = new THREE.Vector3(0, 10, 30);
+            cameraOffset.applyQuaternion(ship.quaternion);
+            camera.position.lerp(ship.position.clone().add(cameraOffset), 0.1);
+            camera.lookAt(ship.position);
+
+            // 更新速度条
+            const speedPercent = (shipVelocity.length() / CONFIG.ship.maxSpeed) * 100;
+            document.getElementById('speed-fill').style.height = speedPercent + '%';
+        }
+
+        // 更新小行星
+        function updateAsteroids() {
+            gameState.asteroids.forEach(asteroid => {
+                asteroid.rotation.x += asteroid.userData.rotationSpeed.x;
+                asteroid.rotation.y += asteroid.userData.rotationSpeed.y;
+                asteroid.rotation.z += asteroid.userData.rotationSpeed.z;
+            });
+        }
+
+        // 更新UI
+        function updateUI() {
+            document.getElementById('credits').textContent = gameState.credits;
+            document.getElementById('cargo').textContent = gameState.cargo;
+            document.getElementById('cargo-max').textContent = gameState.cargoMax;
+            document.getElementById('health-fill').style.width = gameState.health + '%';
+        }
+
+        // 显示提示
+        let hintTimeout;
+        function showHint(text) {
+            const hint = document.getElementById('hint');
+            hint.textContent = text;
+            hint.style.opacity = '1';
+
+            clearTimeout(hintTimeout);
+            hintTimeout = setTimeout(() => {
+                hint.style.opacity = '0';
+            }, 3000);
+        }
+
+        // 设置事件监听
+        function setupEventListeners() {
+            // 键盘按下
+            window.addEventListener('keydown', (e) => {
+                const key = e.key.toLowerCase();
+                if (key in keys) keys[key] = true;
+                if (key === ' ') keys.space = true;
+
+                if (key === 'escape') {
+                    gameState.paused = !gameState.paused;
+                    showHint(gameState.paused ? '游戏已暂停' : '游戏继续');
+                }
+            });
+
+            // 键盘释放
+            window.addEventListener('keyup', (e) => {
+                const key = e.key.toLowerCase();
+                if (key in keys) keys[key] = false;
+                if (key === ' ') keys.space = false;
+            });
+
+            // 鼠标.addEventListener('移动
+            windowmousemove', (e) => {
+                mouseX = (e.clientX / window.innerWidth) * 2 - 1;
+                mouseY = (e.clientY / window.innerHeight) * 2 - 1;
+            });
+
+            // 鼠标点击
+            window.addEventListener('mousedown', (e) => {
+                if (e.button === 0) { // 左键
+                    shootLaser();
+                }
+            });
+
+            // 窗口大小变化
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            // 阻止右键菜单
+            window.addEventListener('contextmenu', (e) => e.preventDefault());
+        }
+
+        // 游戏循环
+        let lastTime = 0;
+        function animate(currentTime = 0) {
+            requestAnimationFrame(animate);
+
+            if (gameState.paused) return;
+
+            const delta = (currentTime - lastTime) / 1000;
+            lastTime = currentTime;
+
+            if (delta > 0.1) return; // 防止卡顿时的大跳跃
+
+            // 更新游戏对象
+            updateShip(delta);
+            updateAsteroids();
+            updateLasers(delta);
+
+            // 渲染
+            renderer.render(scene, camera);
+        }
+
+        // 启动游戏
+        init();
+    </script>
+</body>
+</html>
